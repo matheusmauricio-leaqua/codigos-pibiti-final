@@ -1,0 +1,157 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+
+{% block title %}Mapa de Risco | LEAqua{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css" />
+
+<style>
+    body { background-color: #0A1931; }
+
+    .btn-flutuante { transition: transform 0.3s ease, box-shadow 0.3s ease; }
+    .btn-flutuante:hover { 
+        transform: translateY(-4px) scale(1.02); 
+        box-shadow: 0 10px 20px rgba(0,0,0,0.3); 
+        background-color: white; 
+        color: #0A1931; 
+    }
+
+    .btn-filtro {
+        background-color: #0A1931;
+        color: white;
+        border: 2px solid #0A1931;
+        border-radius: 6px;
+        transition: transform 0.3s ease, background-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease;
+    }
+    .btn-filtro:hover {
+        background-color: white;
+        color: #0A1931;
+        transform: translateY(-4px);
+        box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+    }
+    .btn-filtro.ativo {
+        background-color: white;
+        color: #0A1931;
+        font-weight: bold;
+    }
+</style>
+
+<div class="container my-5">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="display-5 fw-bold text-white">Mapa de Incidentes</h1>
+            <p class="lead text-light">Monitoramento georreferenciado da Região Metropolitana do Recife e Noronha.</p>
+        </div>
+        <a href="/" class="btn btn-outline-light btn-flutuante">← Voltar ao Dashboard</a>
+    </div>
+
+   <div class="card shadow-sm border-0 mb-3" style="border-radius: 8px;">
+    <div class="card-body p-3 d-flex justify-content-center flex-wrap gap-3" id="botoes-filtro">
+        <button class="btn btn-filtro px-4 ativo" onclick="aplicarFiltro('Todos', this)">Todos</button>
+        <button class="btn btn-filtro px-4" onclick="aplicarFiltro('Vivo', this)">Sobreviventes</button>
+        <button class="btn btn-filtro px-4" onclick="aplicarFiltro('Morto', this)">Óbitos</button>
+        <button class="btn btn-filtro px-4" onclick="aplicarFiltro('Surfista', this)">Surfistas</button>
+        <button class="btn btn-filtro px-4" onclick="aplicarFiltro('Banhista', this)">Banhistas</button>
+    </div>
+</div>
+    
+    <div class="card shadow-sm border-0" style="border-radius: 8px;">
+        <div class="card-body p-0">
+            <div id="mapa-rmr" style="height: 600px; width: 100%; border-radius: 8px; z-index: 1;"></div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
+
+<script>
+    // 1. INICIALIZA O MAPA
+    var map = L.map('mapa-rmr').setView([-8.134, -34.898], 10);
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+        maxZoom: 19
+    }).addTo(map);
+
+    var iconeAlerta = L.icon({
+        iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+        shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+        iconSize: [25, 41],
+        iconAnchor: [12, 41],
+        popupAnchor: [1, -34]
+    });
+
+    // O MarkerCluster cuida sozinho de pinos com a exata mesma coordenada (agrupa e faz "aranha" ao clicar)
+    var grupoIncidentes = L.markerClusterGroup({
+        maxClusterRadius: 40, 
+        spiderfyOnMaxZoom: true,
+        showCoverageOnHover: true,
+        zoomToBoundsOnClick: true
+    });
+
+    // 2. DADOS DINÂMICOS CONECTADOS AO POSTGRESQL
+    // O Django preenche essa lista automaticamente com os dados oficiais do banco
+    var dadosIncidentes = [
+        {% for incidente in incidentes %}
+        {
+            local: "{{ incidente.praia|escapejs }} ({{ incidente.municipio|escapejs }})",
+            vitima: "{{ incidente.vitima|escapejs|default:'Não informada' }}",
+            // Garante que a coordenada sempre use ponto em vez de vírgula no JavaScript
+            lat: parseFloat("{{ incidente.latitude|stringformat:'.6f' }}".replace(',', '.')),
+            lng: parseFloat("{{ incidente.longitude|stringformat:'.6f' }}".replace(',', '.')),
+            status: "{% if incidente.fatal %}Morto{% else %}Vivo{% endif %}"
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+    ];
+
+    // 3. LÓGICA DE FILTRAGEM (Mantida, pois é rápida e eficiente)
+    function aplicarFiltro(tipo, botaoClicado) {
+        if (botaoClicado) {
+            var botoes = document.getElementById('botoes-filtro').getElementsByTagName('button');
+            for (var i = 0; i < botoes.length; i++) {
+                botoes[i].classList.remove('ativo');
+            }
+            botaoClicado.classList.add('ativo');
+        }
+
+        grupoIncidentes.clearLayers();
+
+        dadosIncidentes.forEach(function(incidente) {
+            // Filtros
+            if (tipo !== 'Todos') {
+                if (tipo === 'Vivo' && incidente.status !== 'Vivo') return;
+                if (tipo === 'Morto' && incidente.status !== 'Morto') return;
+                if (tipo === 'Surfista' && !incidente.vitima.includes('Surfista')) return;
+                if (tipo === 'Banhista' && !incidente.vitima.includes('Banhista')) return;
+            }
+
+            var marcador = L.marker([incidente.lat, incidente.lng], {icon: iconeAlerta});
+            
+            var badgeStatus = incidente.status === 'Morto' 
+                              ? "<span class='badge bg-danger'>Óbito</span>" 
+                              : "<span class='badge bg-success'>Sobrevivente</span>";
+
+            var textoPopup = "<div style='font-size: 14px; min-width: 170px;'>" +
+                             "<strong style='color: #0A1931;'>📍 " + incidente.local + "</strong><br>" +
+                             "<hr style='margin: 5px 0;'>" +
+                             "<strong>Perfil:</strong> " + incidente.vitima + "<br>" +
+                             "<strong>Status:</strong> " + badgeStatus +
+                             "</div>";
+                             
+            marcador.bindTooltip(textoPopup, {direction: 'top', opacity: 0.95});
+            grupoIncidentes.addLayer(marcador);
+        });
+
+        map.addLayer(grupoIncidentes);
+    }
+
+    // Inicializa o mapa com todos os pontos
+    aplicarFiltro('Todos', null);
+
+</script>
+{% endblock %}

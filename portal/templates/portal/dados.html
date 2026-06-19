@@ -1,0 +1,118 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+
+{% block content %}
+<div style="background-color: #0A1931; min-height: 100vh; padding-top: 40px; padding-bottom: 60px;">
+    <div class="container">
+        
+        <div class="d-flex justify-content-between align-items-center mb-5">
+            <div>
+                <h1 class="fw-bold text-white mb-0">Estatísticas de Incidentes</h1>
+                <p class="text-white-50">Painel de dados oficiais (Sincronizado com SEMAS)</p>
+            </div>
+            <a href="/" class="btn btn-outline-light px-4 py-2" 
+               style="transition: transform 0.3s ease;" 
+               onmouseover="this.style.transform='translateY(-4px)'" 
+               onmouseout="this.style.transform='translateY(0)'">
+                 &larr; Voltar ao Dashboard
+            </a>
+        </div>
+
+        <div class="row justify-content-center mb-5">
+            <div class="col-md-10">
+                <div class="card border-0 rounded-4 shadow-lg" style="background-color: #ffffff;">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold text-center mb-4" style="color: #0A1931;">
+                            Incidentes por Município
+                        </h5>
+                        <div style="position: relative; height: 400px; width: 100%;">
+                            <canvas id="graficoMunicipios"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row justify-content-center">
+            <div class="col-md-10 mb-4">
+                <div class="card border-0 rounded-4 shadow-lg" style="background-color: #ffffff;">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold text-center mb-4" style="color: #0A1931;">
+                            Evolução Temporal de Incidentes
+                        </h5>
+                        <div style="position: relative; height: 400px; width: 100%;">
+                            <canvas id="graficoEvolucao"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+    // 1. GRÁFICO DE MUNICÍPIOS
+    const ctxMunicipios = document.getElementById('graficoMunicipios').getContext('2d');
+    new Chart(ctxMunicipios, {
+        type: 'bar',
+        data: {
+            labels: {{ labels_municipios|safe }},
+            datasets: [{
+                label: 'Incidentes',
+                data: {{ valores_municipios|safe }},
+                backgroundColor: '#0A1931',
+                hoverBackgroundColor: '#0d6efd',
+                borderRadius: 6, 
+                barPercentage: 0.6 
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false, 
+            plugins: { legend: { display: false } },
+            scales: { 
+                x: { grid: { display: false } },
+                y: { beginAtZero: true, border: { display: false } } 
+            }
+        }
+    });
+
+    // 2. GRÁFICO DE EVOLUÇÃO TEMPORAL
+    const ctxEvolucao = document.getElementById('graficoEvolucao').getContext('2d');
+    new Chart(ctxEvolucao, {
+        type: 'line',
+        data: {
+            labels: {{ labels_anos|safe }},
+            datasets: [{
+                label: 'Número de Casos',
+                data: {{ valores_anos|safe }},
+                borderColor: '#0d6efd', 
+                backgroundColor: 'rgba(13, 110, 253, 0.1)', 
+                borderWidth: 3,
+                pointBackgroundColor: '#0A1931', 
+                pointBorderColor: '#ffffff',
+                pointRadius: 5,
+                pointHoverRadius: 7,
+                fill: true,
+                tension: 0.4 
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false, 
+            plugins: { legend: { display: false } },
+            scales: { 
+                x: { grid: { display: false } }, 
+                y: { 
+                    beginAtZero: true, 
+                    border: { display: false },
+                    ticks: { stepSize: 2 } 
+                } 
+            }
+        }
+    });
+</script>
+{% endblock %}
